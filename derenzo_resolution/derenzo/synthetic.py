@@ -1,8 +1,7 @@
 """Synthetic mini-Derenzo volumes with a known Gaussian blur, pose and artefacts.
 
-The generator is independent of the analytic model in ``fit.py``: rods are
-rasterised on a supersampled grid, blurred with ``gaussian_filter`` and block
-averaged to the output pixels.  Optional artefacts mimic real PET volumes:
+Rods are rasterised on a supersampled grid, blurred with ``gaussian_filter``
+and block averaged to the output pixels.  Optional artefacts mimic real PET volumes:
 very hot edge slices and isolated hot voxels far brighter than the phantom.
 """
 from __future__ import annotations

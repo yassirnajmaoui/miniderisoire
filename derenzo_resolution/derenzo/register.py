@@ -140,10 +140,10 @@ def register(slab: Slab2D, template: Template, center_guess: np.ndarray,
 
 
 def slice_ncc(clipped: np.ndarray, spacing, template: Template, pose: Pose,
-              half_width_mm: float) -> np.ndarray:
+              half_width_mm: float, origin=(0.0, 0.0)) -> np.ndarray:
     """NCC of every slice of the volume with the placed template (band-passed)."""
     from .locate import crop_xy
-    crop, x0, y0 = crop_xy(clipped, spacing, pose.center, half_width_mm)
+    crop, x0, y0 = crop_xy(clipped, spacing, pose.center, half_width_mm, origin)
     grid = Slab2D(crop[:, :, 0], spacing[0], spacing[1], x0, y0)
     t = bandpass(render(template, grid, pose), spacing[0], spacing[1]).ravel()
     t -= t.mean()

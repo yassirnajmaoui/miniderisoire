@@ -1,8 +1,10 @@
 """Loading PET volumes (NIfTI, via SimpleITK) and the rod template (JSON).
 
-Volumes are returned as float32 arrays indexed (x, y, z) in a fixed LPS
-orientation, with the voxel spacing in mm.  Left/right handedness does not
-matter downstream: registration searches over mirror images of the template.
+Volumes are returned as float32 arrays indexed (x, y, z), reoriented so that
+the indices increase towards Right, Anterior and Superior, together with the
+voxel spacing and the world position of voxel (0, 0, 0).  World coordinates
+follow the NIfTI header convention (RAS, mm): voxel (i, j, k) is at
+origin + (i, j, k) * spacing.
 """
 from __future__ import annotations
 
@@ -25,6 +27,8 @@ class Volume:
     data: np.ndarray  # (x, y, z)
     spacing: tuple[float, float, float]  # mm
     name: str = ""
+    origin: tuple[float, float, float] = (0.0, 0.0, 0.0)  # RAS mm of voxel (0, 0, 0)
+    oblique: bool = False  # header axes not aligned with RAS; origin/spacing approximate
 
 
 @dataclass
@@ -69,11 +73,15 @@ def load_volume(path: str | Path) -> Volume:
         img = sitk.Extract(img, size, [0, 0, 0, 0])
     if img.GetDimension() != 3:
         raise ValueError(f"{path}: expected a 3D image, got {img.GetDimension()}D")
-    img = sitk.DICOMOrient(img, "LPS")
+    img = sitk.DICOMOrient(img, "RAS")
     data = sitk.GetArrayFromImage(img).astype(np.float32).transpose(2, 1, 0)
     data[~np.isfinite(data)] = 0.0
     sx, sy, sz = img.GetSpacing()
-    return Volume(np.ascontiguousarray(data), (float(sx), float(sy), float(sz)), path.name)
+    # ITK works in LPS: RAS x and y are the negated ITK x and y
+    ox, oy, oz = img.GetOrigin()
+    oblique = not np.allclose(img.GetDirection(), (-1, 0, 0, 0, -1, 0, 0, 0, 1), atol=1e-4)
+    return Volume(np.ascontiguousarray(data), (float(sx), float(sy), float(sz)), path.name,
+                  (-float(ox), -float(oy), float(oz)), oblique)
 
 
 def _read_nifti(path: Path) -> sitk.Image:

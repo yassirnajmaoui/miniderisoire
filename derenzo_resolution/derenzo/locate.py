@@ -7,7 +7,7 @@ own high percentile, and the rod slices are found with a scale-free score,
 the correlation between band-passed slices a few mm apart.  Rods run along z,
 so their pattern repeats from slice to slice; noise and outliers do not.
 
-Coordinates are in mm from the centre of voxel (0, 0) of the volume.
+Coordinates are world mm: pixel (i, j) is at ``origin + (i, j) * spacing``.
 """
 from __future__ import annotations
 
@@ -84,20 +84,21 @@ def longest_run(scores: np.ndarray, rel_threshold: float = 0.5, trim: float = 0.
     return int(z[0] + cut), int(z[-1] + 1 - cut)
 
 
-def find_axis_xy(clipped: np.ndarray, spacing, z_range, blur_mm: float = 10.0) -> np.ndarray:
+def find_axis_xy(clipped: np.ndarray, spacing, z_range, origin=(0.0, 0.0),
+                 blur_mm: float = 10.0) -> np.ndarray:
     """Rough phantom axis (x, y) in mm: peak of the blurred mean of the rod slices.
     It can be pulled ~15 mm towards the hottest sector; registration corrects that."""
     proj = clipped[:, :, z_range[0]:z_range[1]].mean(axis=2)
     sm = ndimage.gaussian_filter(proj, (blur_mm / spacing[0], blur_mm / spacing[1]))
     i, j = np.unravel_index(np.argmax(sm), sm.shape)
-    return np.array([i * spacing[0], j * spacing[1]])
+    return np.array([origin[0] + i * spacing[0], origin[1] + j * spacing[1]])
 
 
-def crop_xy(data: np.ndarray, spacing, center_mm, half_width_mm: float):
+def crop_xy(data: np.ndarray, spacing, center_mm, half_width_mm: float, origin=(0.0, 0.0)):
     """Square xy crop around ``center_mm`` (zero padded); returns (crop, x0, y0)."""
     out = []
     for ax in (0, 1):
-        c = int(round(center_mm[ax] / spacing[ax]))
+        c = int(round((center_mm[ax] - origin[ax]) / spacing[ax]))
         h = int(np.ceil(half_width_mm / spacing[ax]))
         out.append((c - h, c + h + 1))
     (i0, i1), (j0, j1) = out
@@ -106,11 +107,12 @@ def crop_xy(data: np.ndarray, spacing, center_mm, half_width_mm: float):
     crop = data[max(0, i0):min(nx, i1), max(0, j0):min(ny, j1)]
     if any(p for pair in pad for p in pair):
         crop = np.pad(crop, pad + ((0, 0),) * (data.ndim - 2))
-    return np.array(crop), i0 * spacing[0], j0 * spacing[1]
+    return np.array(crop), origin[0] + i0 * spacing[0], origin[1] + j0 * spacing[1]
 
 
 def slab_image(data: np.ndarray, clipped: np.ndarray, spacing, center_mm, z_range,
-               half_width_mm: float, correct_tilt: bool = True, trim: float = 0.1):
+               half_width_mm: float, origin=(0.0, 0.0), correct_tilt: bool = True,
+               trim: float = 0.1):
     """Average the slab into one 2D image with a trimmed mean along z: rods do not
     change along z, so the trimmed mean is unbiased for symmetric noise and rejects
     isolated outlier voxels without clipping intensities.  With ``correct_tilt`` each
@@ -119,11 +121,11 @@ def slab_image(data: np.ndarray, clipped: np.ndarray, spacing, center_mm, z_rang
     blur the average.  The shift is applied only when the drift over the slab exceeds
     half a pixel.  Returns (Slab2D, tilt mm per slice)."""
     z0, z1 = z_range
-    crop, x0, y0 = crop_xy(data[:, :, z0:z1], spacing, center_mm, half_width_mm)
+    crop, x0, y0 = crop_xy(data[:, :, z0:z1], spacing, center_mm, half_width_mm, origin)
     crop = crop.astype(np.float64)
     tilt = np.zeros(2)
     if correct_tilt and z1 - z0 >= 5:
-        ref, _, _ = crop_xy(clipped[:, :, z0:z1], spacing, center_mm, half_width_mm)
+        ref, _, _ = crop_xy(clipped[:, :, z0:z1], spacing, center_mm, half_width_mm, origin)
         X, Y = np.meshgrid(np.arange(crop.shape[0]), np.arange(crop.shape[1]), indexing="ij")
         cents = []
         for k in range(crop.shape[2]):

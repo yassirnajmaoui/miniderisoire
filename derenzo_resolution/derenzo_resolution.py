@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Effective FWHM per rod size from a mini-Derenzo PET phantom image.
+"""Peak-to-valley ratio per rod size and FWHM of the smallest rods from a
+mini-Derenzo PET phantom image.
 
     python3 derenzo_resolution.py image.nii.gz [--pdf report.pdf] [--json out.json]
     python3 derenzo_resolution.py --demo
@@ -11,6 +12,7 @@ import sys
 
 import numpy as np
 
+from derenzo.fit import FWHM_SIZES
 from derenzo.io import DEFAULT_TEMPLATE, NOMINAL_DIAMETERS, load_template, load_volume
 from derenzo.pipeline import RegistrationError, analyze_volume
 from derenzo.register import Pose
@@ -30,15 +32,18 @@ def main(argv=None) -> int:
     ap.add_argument("--z-range", type=int, nargs=2, metavar=("Z0", "Z1"),
                     help="slices [Z0, Z1) to average instead of automatic detection")
     ap.add_argument("--center", type=float, nargs=2, metavar=("X", "Y"),
-                    help="approximate phantom axis in mm from voxel (0, 0), in LPS order")
-    ap.add_argument("--demo", action="store_true", help="analyse a synthetic phantom (FWHM 1.5 mm)")
+                    help="approximate phantom axis, world RAS mm (as in the NIfTI header)")
+    ap.add_argument("--fwhm-sizes", type=float, nargs="*", default=list(FWHM_SIZES),
+                    help="rod sizes (mm) whose image FWHM is measured (default 1.2 1.6)")
+    ap.add_argument("--demo", action="store_true",
+                    help="analyse a synthetic phantom (Gaussian blur, FWHM 1.5 mm)")
     args = ap.parse_args(argv)
 
     template = load_template(args.template, args.rod_diameters)
     if args.demo:
         pose = Pose(np.array([70.0, 58.0]), np.radians(37.0), True)
         volumes = [synthetic_volume(template, pose, fwhm=1.5, rng=0)]
-        volumes[0].name = "demo (true FWHM 1.500 mm)"
+        volumes[0].name = "demo (Gaussian blur, FWHM 1.5 mm)"
     elif args.images:
         volumes = None
     else:
@@ -49,7 +54,7 @@ def main(argv=None) -> int:
     for k, path in enumerate(paths):
         vol = volumes[k] if args.demo else load_volume(path)
         try:
-            result = analyze_volume(vol, template, args.z_range, args.center)
+            result = analyze_volume(vol, template, args.z_range, args.center, args.fwhm_sizes)
         except RegistrationError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             failed += 1
