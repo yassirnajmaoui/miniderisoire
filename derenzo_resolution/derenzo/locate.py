@@ -87,7 +87,7 @@ def longest_run(scores: np.ndarray, rel_threshold: float = 0.5, trim: float = 0.
 def find_axis_xy(clipped: np.ndarray, spacing, z_range, origin=(0.0, 0.0),
                  blur_mm: float = 10.0) -> np.ndarray:
     """Rough phantom axis (x, y) in mm: peak of the blurred mean of the rod slices.
-    It can be pulled ~15 mm towards the hottest sector; registration corrects that."""
+    It can be pulled ~25 mm towards the hottest sector; registration corrects that."""
     proj = clipped[:, :, z_range[0]:z_range[1]].mean(axis=2)
     sm = ndimage.gaussian_filter(proj, (blur_mm / spacing[0], blur_mm / spacing[1]))
     i, j = np.unravel_index(np.argmax(sm), sm.shape)

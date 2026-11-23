@@ -14,7 +14,7 @@ import numpy as np
 
 from derenzo.fit import FWHM_SIZES
 from derenzo.io import DEFAULT_TEMPLATE, NOMINAL_DIAMETERS, load_template, load_volume
-from derenzo.pipeline import RegistrationError, analyze_volume
+from derenzo.pipeline import METHODS, RegistrationError, analyze_volume
 from derenzo.register import Pose
 from derenzo.report import format_table, save_json, save_pdf
 from derenzo.synthetic import synthetic_volume
@@ -35,6 +35,8 @@ def main(argv=None) -> int:
                     help="approximate phantom axis, world RAS mm (as in the NIfTI header)")
     ap.add_argument("--fwhm-sizes", type=float, nargs="*", default=list(FWHM_SIZES),
                     help="rod sizes (mm) whose image FWHM is measured (default 1.2 1.6)")
+    ap.add_argument("--method", choices=METHODS, default="ncc",
+                    help="registration: intensity NCC (default) or surface matching of the rod edges")
     ap.add_argument("--demo", action="store_true",
                     help="analyse a synthetic phantom (Gaussian blur, FWHM 1.5 mm)")
     args = ap.parse_args(argv)
@@ -54,7 +56,8 @@ def main(argv=None) -> int:
     for k, path in enumerate(paths):
         vol = volumes[k] if args.demo else load_volume(path)
         try:
-            result = analyze_volume(vol, template, args.z_range, args.center, args.fwhm_sizes)
+            result = analyze_volume(vol, template, args.z_range, args.center, args.fwhm_sizes,
+                                    args.method)
         except RegistrationError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             failed += 1

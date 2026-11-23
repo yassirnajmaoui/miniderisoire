@@ -11,6 +11,7 @@ from derenzo.locate import Slab2D, clip_slices, longest_run, slice_consistency
 from derenzo.pipeline import RegistrationError, analyze, analyze_volume
 from derenzo.pvr import compute_pvr, longest_row, pair_pvr
 from derenzo.register import Pose, place
+from derenzo.surface import Head, hat_points, icp, otsu_threshold
 from derenzo.synthetic import rod_slice, synthetic_volume
 
 TEMPLATE = load_template()
@@ -96,14 +97,34 @@ def test_rod_slab_found_despite_hot_edges_and_outliers():
     assert 10 <= z0 < z1 <= 40 and z1 - z0 >= 15
 
 
-@pytest.mark.parametrize("fwhm, theta, mirror, center, seed", [
-    (1.0, 37.0, True, (70.0, 58.0), 0),
-    (2.2, 211.0, False, (55.0, 80.0), 1),
+def test_otsu_separates_two_clusters():
+    rng = np.random.default_rng(0)
+    values = np.concatenate([rng.normal(0.0, 1.0, 1000), rng.normal(10.0, 1.0, 300)])
+    assert 2.0 < otsu_threshold(values) < 8.0
+
+
+def test_icp_converges_to_the_rod_edges():
+    # noiseless rods: ICP from a pose 1 mm and 2 degrees off returns to the true pose
+    slab = Slab2D(rod_slice(TEMPLATE, POSE, 1.5, (260, 260), 0.5), 0.5, 0.5, 0.0, 0.0)
+    head = Head(slab)
+    start = Pose(POSE.center + [0.7, -0.7], POSE.theta + np.radians(2.0), POSE.mirror)
+    pose, _ = icp(head, TEMPLATE, start)
+    assert np.allclose(pose.center, POSE.center, atol=0.05)
+    assert abs(np.degrees(pose.theta - POSE.theta)) < 0.1
+    assert head.cost(place(hat_points(TEMPLATE), pose)) < head.cost(place(hat_points(TEMPLATE), start))
+
+
+@pytest.mark.parametrize("fwhm, theta, mirror, center, seed, method", [
+    (1.0, 37.0, True, (70.0, 58.0), 0, "ncc"),
+    (2.2, 211.0, False, (55.0, 80.0), 1, "ncc"),
+    (1.0, 37.0, True, (70.0, 58.0), 0, "surface"),
+    # no 2.2 mm case for surface matching: with the small rods unresolved it can
+    # prefer a pose rotated by 60 degrees (see the report)
 ])
-def test_end_to_end_synthetic(fwhm, theta, mirror, center, seed):
+def test_end_to_end_synthetic(fwhm, theta, mirror, center, seed, method):
     pose = Pose(np.array(center), np.radians(theta), mirror)
     vol = synthetic_volume(TEMPLATE, pose, fwhm=fwhm, rng=seed)
-    r = analyze_volume(vol, TEMPLATE)
+    r = analyze_volume(vol, TEMPLATE, method=method)
     assert r.pose.mirror == mirror
     assert np.allclose(r.pose.center, center, atol=0.1)
     dtheta = (np.degrees(r.pose.theta) - theta + 180) % 360 - 180
@@ -133,12 +154,13 @@ def test_fwhm_per_sigma():
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize("method", ["ncc", "surface"])
 @pytest.mark.parametrize("i", [1, 2, 3])
-def test_real_scans(i):
-    path = REAL_SCANS / f"recon_image-{i}.nii.gz"
+def test_real_scans(i, method):
+    path = REAL_SCANS / f"recon_image-s{i}.nii.gz"
     if not path.exists():
         pytest.skip(f"{path} not available")
-    r = analyze(path, TEMPLATE)
+    r = analyze(path, TEMPLATE, method=method)
     assert r.pose.ncc > 0.7
     assert r.pose.ambiguity < 0.8
     assert 20 <= r.z_range[0] < r.z_range[1] <= 92

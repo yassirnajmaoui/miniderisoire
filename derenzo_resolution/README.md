@@ -58,6 +58,7 @@ Options:
 - `--template` (another rod geometry JSON);
 - `--rod-diameters` (one per sector; default nominal 1.2, 1.6, 2.4, 3.2, 4.0, 4.8 mm);
 - `--fwhm-sizes` (rod sizes for the FWHM; default 1.2 1.6);
+- `--method surface` (register by surface matching instead of intensity NCC; see below);
 - manual overrides `--z-range Z0 Z1` (slice indices, counted from the inferior end) and
   `--center X Y` for unusual scans.
 
@@ -92,7 +93,7 @@ the image maximum.
 2. **Clip** each slice at its own 99.9th percentile. This is used only for detection.
 3. **Rough rod slab**: the correlation between band-passed slices 3 mm apart. Rods repeat
    along z; noise and outliers do not. The longest run of high correlation is kept.
-4. **Rough axis**: the peak of the heavily blurred slab mean. It can be off by ~15 mm.
+4. **Rough axis**: the peak of the heavily blurred slab mean. It can be off by ~25 mm.
 5. **Registration**: the band-passed slab and a rendering of the template are compared by
    normalized cross-correlation. The search covers every 2 degrees, both mirror states and
    FFT translation within +/-25 mm. It is then refined by Nelder-Mead over position, angle
@@ -100,8 +101,25 @@ the image maximum.
 6. **Final rod slab**: the slices whose NCC with the placed template is high. They are
    averaged with a z-trimmed mean of the raw data, which is unbiased for symmetric noise and
    rejects outliers without clipping. A linear tilt is corrected if present, and the
-   template is registered again.
+   template is registered again. This is repeated until the slices no longer change; if they
+   do not settle, the scan is rejected.
 7. **PVR** for every rod size, and **rod-image FWHM** for the smallest rods.
+
+## Surface matching (`--method surface`)
+
+An alternative registration that matches the rod surfaces instead of the intensities
+("head and hat" with a distance transform, refined by ICP):
+- head: rod edges, the zero crossings of the Laplacian of Gaussian (0.5 mm) whose log gradient
+  is above an Otsu threshold;
+- hat: points every 0.25 mm on the template rod circles;
+- cost: mean squared distance from the hat points to the nearest edge (distance transform,
+  truncated at 2 mm); the same global search as NCC (2 degree steps, both mirror states, FFT
+  translation), then trimmed ICP with a closed-form similarity fit.
+
+It is about twice as fast and agrees with NCC on the test scans (within 0.05 mm on scans 1-2,
+0.4 mm on scan 3). When the small rods are unresolved (blur of about 2 mm or more) their edges
+disappear, and it can prefer a pose rotated by 60 degrees (each sector on its neighbour); the
+pipeline then rejects the scan rather than report a wrong pose. NCC is the default.
 
 ## Template
 
@@ -129,8 +147,8 @@ scale (bounded to 0.93-1.07), so the template adapts to each scan.
 * Synthetic volumes with noise, 1000x hot edge slices and outlier voxels, random pose and
   mirror: pose within 0.1 mm / 0.3 deg. PVR is within 10 % of the noiseless value for the
   1.2, 1.6 and 2.4 mm rods (the larger rods' gaps are near zero, so their PVR is unbounded).
-* The three scans in `miniderisoire-tests/`: correct placement (NCC 0.80-0.92), and PVR
-  increasing with rod size.
+* The three scans in `miniderisoire-tests/`: correct placement (NCC 0.80-0.92) by both
+  methods, and PVR increasing with rod size.
 
 ## Tests
 
@@ -147,6 +165,7 @@ pytest -q -m "not slow" test_derenzo_resolution.py    # synthetic only
 | `derenzo/io.py` | NIfTI loading (SimpleITK), rod template |
 | `derenzo/locate.py` | per-slice clipping, rod slab, rough axis, slab image |
 | `derenzo/register.py` | template rendering, NCC registration, per-slice template match |
+| `derenzo/surface.py` | surface matching: edges, distance transform, ICP |
 | `derenzo/pvr.py` | neighbour pairs, peak-to-valley ratios |
 | `derenzo/fit.py` | rod-image FWHM of the smallest rods |
 | `derenzo/pipeline.py` | end to end |

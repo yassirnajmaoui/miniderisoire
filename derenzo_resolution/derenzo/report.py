@@ -15,6 +15,10 @@ from .pvr import RAYLEIGH_VPR, longest_row, neighbour_pairs
 from .register import place
 
 
+METHOD_NAMES = {"ncc": "intensity NCC", "surface": "surface matching"}
+AMBIGUITY_NAMES = {"ncc": "runner-up/best", "surface": "best/runner-up cost"}
+
+
 def slice_z_mm(r: Result, k) -> np.ndarray:
     """World z (RAS mm) of slice index ``k``."""
     return r.origin[2] + r.spacing[2] * np.asarray(k, dtype=float)
@@ -29,7 +33,8 @@ def format_table(r: Result) -> str:
         f"{r.z_range[1] - r.z_range[0]} averaged), tilt ({r.tilt[0]:.4f}, {r.tilt[1]:.4f}) mm/slice",
         f"  phantom axis (x, y) = ({p.center[0]:.2f}, {p.center[1]:.2f}) mm RAS, rotation "
         f"{np.degrees(p.theta):.2f} deg{', mirrored' if p.mirror else ''}, scale {p.scale:.4f}",
-        f"  template match NCC {p.ncc:.3f} (runner-up/best {p.ambiguity:.2f})",
+        f"  registration: {METHOD_NAMES[r.method]}; template match NCC {p.ncc:.3f} "
+        f"({AMBIGUITY_NAMES[r.method]} {p.ambiguity:.2f})",
     ]
     if r.oblique:
         lines.append("  note: oblique header; positions use the nearest RAS-aligned axes")
@@ -62,6 +67,7 @@ def to_dict(r: Result) -> dict:
         "rod_slices": [int(r.z_range[0]), int(r.z_range[1])],
         "rod_slices_z_mm": [float(v) for v in slice_z_mm(r, [r.z_range[0], r.z_range[1] - 1])],
         "tilt_mm_per_slice": [float(v) for v in r.tilt],
+        "registration_method": r.method,
         "pose": {"center_mm": [float(v) for v in p.center], "rotation_deg": float(np.degrees(p.theta)),
                  "mirrored": bool(p.mirror), "scale": float(p.scale), "ncc": float(p.ncc),
                  "ambiguity": float(p.ambiguity)},
@@ -170,7 +176,8 @@ def save_pdf(r: Result, template: Template, path) -> None:
         ["phantom axis (x, y)", f"({p.center[0]:.2f}, {p.center[1]:.2f}) mm"],
         ["rotation", f"{np.degrees(p.theta):.2f} deg{', mirrored' if p.mirror else ''}"],
         ["scale", f"{p.scale:.4f}"],
-        ["template match NCC", f"{p.ncc:.3f} (runner-up/best {p.ambiguity:.2f})"],
+        ["registration", METHOD_NAMES[r.method]],
+        ["template match NCC", f"{p.ncc:.3f} ({AMBIGUITY_NAMES[r.method]} {p.ambiguity:.2f})"],
     ]
     a = fig.add_subplot(grid[3, 0:3])
     a.axis("off")
