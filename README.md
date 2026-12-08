@@ -1,4 +1,4 @@
-# derenzo_resolution
+# Mini-Derisoire
 
 Spatial resolution from a mini-Derenzo hot-rod PET phantom, with no manual placement. Give it
 any 3D NIfTI volume containing the phantom. It finds the phantom and the rod slices, places
@@ -171,3 +171,7 @@ pytest -q -m "not slow" test_derenzo_resolution.py    # synthetic only
 | `derenzo/pipeline.py` | end to end |
 | `derenzo/report.py` | console table, JSON, PDF |
 | `derenzo/synthetic.py` | synthetic volumes with known blur and artefacts |
+
+## Notice
+
+Note: This project is mostly a product of large language models.
